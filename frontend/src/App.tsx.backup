@@ -1,0 +1,183 @@
+import { useMemo, useState, useEffect } from 'react'
+import { suggest, getMeta, browse } from './api'
+import type { Recipe } from './types'
+import './App.css'
+
+const CAT_ICON: Record<string,string> = {
+  Beef:"🥩", Chicken:"🍗", Dessert:"🍰", Pasta:"🍝", Pork:"🥓",
+  Seafood:"🦐", Vegetarian:"🥗", Vegan:"🌿", Breakfast:"🍳", Miscellaneous:"🍽️"
+}
+const AREA_ICON: Record<string,string> = {
+  Chinese:"🥡", American:"🍔", British:"🇬🇧", Canadian:"🍁", Italian:"🍕",
+  Mexican:"🌮", Thai:"🍜", Japanese:"🍱", French:"🥖", Indian:"🍛"
+}
+
+function parseCSV(s: string) {
+  return s.split(',').map(x => x.trim()).filter(Boolean);
+}
+
+export default function App() {
+  // Pantry mode
+  const [pantryInput, setPantryInput] = useState('egg, spinach, feta')
+  const [cuisinesInput, setCuisinesInput] = useState('Mediterranean')
+  const [dietInput, setDietInput] = useState('vegetarian')
+  const [maxTime, setMaxTime] = useState<number | ''>('')
+
+  const pantry = useMemo(() => parseCSV(pantryInput), [pantryInput])
+  const cuisines = useMemo(() => parseCSV(cuisinesInput), [cuisinesInput])
+  const diets = useMemo(() => parseCSV(dietInput), [dietInput])
+
+  // Browse mode
+  const [categories, setCategories] = useState<string[]>([])
+  const [areas, setAreas] = useState<string[]>([])
+  const [catSel, setCatSel] = useState<string>('')
+  const [areaSel, setAreaSel] = useState<string>('')
+
+  // Shared
+  const [topK, setTopK] = useState(5)
+  const [loading, setLoading] = useState(false)
+  const [results, setResults] = useState<Recipe[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  // Load meta for Browse panel
+  useEffect(() => {
+    (async () => {
+      try {
+        const meta = await getMeta()
+        setCategories(meta.categories || [])
+        setAreas(meta.areas || [])
+      } catch (e) {
+        // ignore meta load errors for now
+      }
+    })()
+  }, [])
+
+  async function onSearch() {
+    setLoading(true); setError(null)
+    try {
+      const payload = {
+        pantry,
+        prefs: { cuisines, diet_tags: diets, max_time: maxTime ? Number(maxTime) : undefined, avoid: [] },
+        top_k: topK,
+        provider: 'themealdb' as const
+      }
+      const data = await suggest(payload)
+      setResults((data as any).results || [])
+    } catch (e:any) {
+      setError(e.message || 'Request failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function onBrowse() {
+    setLoading(true); setError(null)
+    try {
+      const data = await browse(catSel || undefined, areaSel || undefined, Math.max(topK, 12))
+      setResults((data as any).results || [])
+    } catch (e:any) {
+      setError(e.message || 'Request failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="container">
+      <header>
+        <h1>FridgeWiz</h1>
+        <p className="sub">Suggest recipes based on what you have — or browse by category/area.</p>
+      </header>
+
+      {/* Browse panel */}
+      <section className="panel">
+        <h2 style={{marginTop:0}}>Browse</h2>
+        <div className="row">
+          <label>Category</label>
+          <select value={catSel} onChange={e=>setCatSel(e.target.value)}>
+            <option value="">(any)</option>
+            {categories.map(c => (
+              <option key={c} value={c}>
+                {CAT_ICON[c] ? `${CAT_ICON[c]} ` : ''}{c}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="row">
+          <label>Area</label>
+          <select value={areaSel} onChange={e=>setAreaSel(e.target.value)}>
+            <option value="">(any)</option>
+            {areas.map(a => (
+              <option key={a} value={a}>
+                {AREA_ICON[a] ? `${AREA_ICON[a]} ` : ''}{a}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button onClick={onBrowse} disabled={loading || (categories.length===0 && areas.length===0)}>
+          {loading ? 'Loading…' : 'Explore'}
+        </button>
+      </section>
+
+      {/* Pantry panel */}
+      <section className="panel">
+        <h2 style={{marginTop:0}}>Pantry</h2>
+        <div className="row">
+          <label>Pantry (comma-separated)</label>
+          <input value={pantryInput} onChange={e=>setPantryInput(e.target.value)} placeholder="egg, spinach, feta" />
+        </div>
+        <div className="row">
+          <label>Preferred cuisines</label>
+          <input value={cuisinesInput} onChange={e=>setCuisinesInput(e.target.value)} placeholder="Italian, Mediterranean" />
+        </div>
+        <div className="row">
+          <label>Diet tags</label>
+          <input value={dietInput} onChange={e=>setDietInput(e.target.value)} placeholder="vegetarian, vegan, gluten_free" />
+        </div>
+        <div className="row">
+          <label>Max time (mins)</label>
+          <input value={maxTime} onChange={e=>setMaxTime(e.target.value === '' ? '' : Number(e.target.value))} type="number" min={0} />
+        </div>
+        <div className="row">
+          <label>Top K</label>
+          <input value={topK} onChange={e=>setTopK(Math.max(1, Number(e.target.value)))} type="number" min={1} max={20} />
+        </div>
+
+        <button onClick={onSearch} disabled={loading}>
+          {loading ? 'Searching…' : 'Suggest Recipes'}
+        </button>
+        {error && <div className="error">{error}</div>}
+      </section>
+
+      {/* Results */}
+      <section>
+        {(!results || results.length === 0) && !loading && <p className="muted">No results yet — try Explore or a broader pantry.</p>}
+        <div className="grid">
+          {results?.map(r => (
+            <article key={r.id} className="card">
+              {r.thumb && <img className="thumb" src={r.thumb} alt={r.title} />}
+              <div className="content">
+                <h3>{r.title}</h3>
+                <div className="meta">
+                  {r.cuisines?.[0] && <span className="chip">{r.cuisines[0]}</span>}
+                  <span className="chip">score {Number(r.score ?? 0).toFixed(2)}</span>
+                </div>
+                <div className="lists">
+                  {r.uses?.length > 0 && <p><strong>Uses:</strong> {r.uses.join(', ')}</p>}
+                  {r.missing?.length > 0 && <p><strong>Missing:</strong> {r.missing.join(', ')}</p>}
+                </div>
+                {r.steps?.[0] && (
+                  <details>
+                    <summary>Steps</summary>
+                    <pre className="steps">{r.steps[0]}</pre>
+                  </details>
+                )}
+                {r.source && <a className="source" href={r.source} target="_blank" rel="noreferrer">Source</a>}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
