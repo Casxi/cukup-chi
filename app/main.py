@@ -173,6 +173,11 @@ async def meta_areas():
     
     return {"areas": areas_with_icons}
 
+@app.get("/meta/ingredients")
+async def meta_ingredients():
+    ingredients = await themealdb.get_all_ingredients(CACHE)
+    return {"ingredients": ingredients}
+
 # --- NEW: browse endpoint ---
 @app.post("/browse")
 async def browse(req: BrowseReq):

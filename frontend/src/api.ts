@@ -1,13 +1,15 @@
 export const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8001';
 
 export async function getMeta() {
-  const [cats, areas] = await Promise.all([
+  const [cats, areas, ingredients] = await Promise.all([
     fetch(`${API_BASE}/meta/categories`).then(r => r.json()),
     fetch(`${API_BASE}/meta/areas`).then(r => r.json()),
+    fetch(`${API_BASE}/meta/ingredients`).then(r => r.json()),
   ]);
   return { 
     categories: cats.categories as Array<{name: string, icon: string}>, 
-    areas: areas.areas as Array<{name: string, icon: string}> 
+    areas: areas.areas as Array<{name: string, icon: string}>,
+    ingredients: ingredients.ingredients as string[]
   };
 }
 

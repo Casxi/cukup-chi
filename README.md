@@ -1,4 +1,4 @@
-# FridgeWiz (API + UI + Redis)
+# CukupChi (API + UI + Redis)
 
 A tiny recipes-by-pantry MVP you can run locally with Docker Compose **or** just run the API with uvicorn and the UI with Vite.
 

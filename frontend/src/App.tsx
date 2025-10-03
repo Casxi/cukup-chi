@@ -73,44 +73,203 @@ function CustomDropdown({ value, onChange, options, placeholder = "(any)" }: Dro
   )
 }
 
+// Multiselect Dropdown Component
+interface MultiselectProps {
+  values: string[]
+  onChange: (values: string[]) => void
+  options: string[]
+  placeholder?: string
+  maxHeight?: string
+  maxItems?: number
+  itemName?: string
+}
+
+function MultiselectDropdown({ values, onChange, options, placeholder = "Select ingredients...", maxHeight = "200px", maxItems = 5, itemName = "ingredients" }: MultiselectProps) {
+  const [isOpen, setIsOpen] = useState(false)
+  const [searchTerm, setSearchTerm] = useState('')
+  const dropdownRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsOpen(false)
+        setSearchTerm('')
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  useEffect(() => {
+    if (isOpen && searchInputRef.current) {
+      searchInputRef.current.focus()
+    }
+  }, [isOpen])
+
+  const filteredOptions = options.filter(option =>
+    option.toLowerCase().includes(searchTerm.toLowerCase())
+  )
+
+  const handleToggle = (option: string) => {
+    if (values.includes(option)) {
+      onChange(values.filter(v => v !== option))
+    } else if (values.length < maxItems) {
+      onChange([...values, option])
+      // Close dropdown after selection to make it more intuitive
+      setIsOpen(false)
+      setSearchTerm('')
+    }
+  }
+
+  const handleRemove = (option: string) => {
+    onChange(values.filter(v => v !== option))
+  }
+
+  const displayValue = values.length > 0 
+    ? `${values.length}/${maxItems} ${itemName} selected`
+    : placeholder
+
+  return (
+    <div className="multiselect-dropdown" ref={dropdownRef}>
+      <button 
+        className="multiselect-trigger"
+        onClick={() => setIsOpen(!isOpen)}
+        type="button"
+      >
+        <span>{displayValue}</span>
+        <span className="dropdown-arrow">▼</span>
+      </button>
+      
+      {values.length > 0 && (
+        <div className="selected-tags">
+          {values.map(value => (
+            <span key={value} className="selected-tag">
+              {value}
+              <button 
+                type="button"
+                className="remove-tag-btn"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleRemove(value)
+                }}
+              >
+                ✕
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {isOpen && (
+        <div className="multiselect-menu">
+          <div className="search-container">
+            <input
+              ref={searchInputRef}
+              type="text"
+              placeholder="Search ingredients..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="search-input"
+            />
+          </div>
+                 <div className="options-container" style={{maxHeight}}>
+                   {values.length >= maxItems && (
+                     <div className="limit-message">
+                       Maximum {maxItems} {itemName} selected. Remove one to add more.
+                     </div>
+                   )}
+            {filteredOptions.length === 0 ? (
+              <div className="no-options">No {itemName} found</div>
+            ) : (
+              filteredOptions.map(option => {
+                const isSelected = values.includes(option)
+                const isDisabled = !isSelected && values.length >= maxItems
+                return (
+                  <button
+                    key={option}
+                    className={`multiselect-option ${isSelected ? 'selected' : ''} ${isDisabled ? 'disabled' : ''}`}
+                    onClick={() => handleToggle(option)}
+                    type="button"
+                    disabled={isDisabled}
+                  >
+                    <span className="checkbox">
+                      {isSelected ? '✓' : ''}
+                    </span>
+                    <span>{option}</span>
+                           {isDisabled && <span className="limit-reached">(Max {maxItems})</span>}
+                  </button>
+                )
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function parseCSV(s: string) {
   return s.split(',').map(x => x.trim()).filter(Boolean);
 }
 
 export default function App() {
   // Pantry mode
-  const [pantryInput, setPantryInput] = useState('egg, spinach, feta')
-  const [cuisinesInput, setCuisinesInput] = useState('Mediterranean')
-  const [dietInput, setDietInput] = useState('vegetarian')
+  const [pantrySelected, setPantrySelected] = useState<string[]>([])
+  const [cuisinesSelected, setCuisinesSelected] = useState<string[]>([])
+  const [dietSelected, setDietSelected] = useState<string[]>([])
   const [maxTime, setMaxTime] = useState<number | ''>('')
 
-  const pantry = useMemo(() => parseCSV(pantryInput), [pantryInput])
-  const cuisines = useMemo(() => parseCSV(cuisinesInput), [cuisinesInput])
-  const diets = useMemo(() => parseCSV(dietInput), [dietInput])
+  const pantry = useMemo(() => pantrySelected, [pantrySelected])
+  const cuisines = useMemo(() => cuisinesSelected, [cuisinesSelected])
+  const diets = useMemo(() => dietSelected, [dietSelected])
+
+  // Common cuisines and diet options
+  const cuisineOptions = [
+    'Italian', 'Mexican', 'Chinese', 'Japanese', 'Thai', 'Indian', 'French', 'Mediterranean',
+    'American', 'Korean', 'Vietnamese', 'Greek', 'Spanish', 'Middle Eastern', 'Caribbean',
+    'German', 'British', 'Russian', 'Brazilian', 'Peruvian', 'Ethiopian', 'Moroccan', 'Turkish'
+  ]
+
+  const dietOptions = [
+    'Vegetarian', 'Vegan', 'Gluten Free', 'Dairy Free', 'Keto', 'Paleo', 'Low Carb',
+    'High Protein', 'Low Fat', 'Low Sodium', 'Sugar Free', 'Nut Free', 'Soy Free',
+    'Raw', 'Whole30', 'Mediterranean', 'DASH', 'Flexitarian', 'Pescatarian'
+  ]
 
   // Browse mode
   const [categories, setCategories] = useState<Array<{name: string, icon: string}>>([])
   const [areas, setAreas] = useState<Array<{name: string, icon: string}>>([])
+  const [ingredients, setIngredients] = useState<string[]>([])
   const [catSel, setCatSel] = useState<string>('')
   const [areaSel, setAreaSel] = useState<string>('')
 
   // Shared
-  const [topK, setTopK] = useState()
+  const [topK, setTopK] = useState<number>(999)
   const [topKInput, setTopKInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [results, setResults] = useState<Recipe[]>([])
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'browse' | 'pantry'>('browse')
+  
+  // Clear results when switching tabs
+  const handleTabChange = (tab: 'browse' | 'pantry') => {
+    setActiveTab(tab)
+    setResults([])
+    setError('')
+  }
 
-  // Load meta for Browse panel
+  // Load meta for Browse panel and ingredients for Pantry
   useEffect(() => {
     (async () => {
       try {
         const meta = await getMeta()
         setCategories(meta.categories || [])
         setAreas(meta.areas || [])
+        setIngredients(meta.ingredients || [])
       } catch (e) {
-        // ignore meta load errors for now
+        console.error('Failed to load meta:', e)
       }
     })()
   }, [])
@@ -148,7 +307,7 @@ export default function App() {
   return (
     <div className="container">
       <header>
-        <h1>FridgeWiz</h1>
+        <h1>CukupChi</h1>
         <p className="sub">Suggest recipes based on what you have — or browse by category/area.</p>
       </header>
 
@@ -156,13 +315,13 @@ export default function App() {
       <div className="tabs">
         <button 
           className={`tab ${activeTab === 'browse' ? 'active' : ''}`}
-          onClick={() => setActiveTab('browse')}
+          onClick={() => handleTabChange('browse')}
         >
           🔍 Browse
         </button>
         <button 
           className={`tab ${activeTab === 'pantry' ? 'active' : ''}`}
-          onClick={() => setActiveTab('pantry')}
+          onClick={() => handleTabChange('pantry')}
         >
           🥘 Pantry
         </button>
@@ -171,7 +330,6 @@ export default function App() {
       {/* Browse panel */}
       {activeTab === 'browse' && (
       <section className="panel">
-        <h2 style={{marginTop:0}}>Browse</h2>
         <div style={{display: 'flex', gap: '12px', alignItems: 'end', flexWrap: 'wrap'}}>
           <div style={{flex: '1', minWidth: '200px'}}>
             <label style={{display: 'block', marginBottom: '4px', fontSize: '14px'}}>Category</label>
@@ -237,25 +395,50 @@ export default function App() {
       {/* Pantry panel */}
       {activeTab === 'pantry' && (
       <section className="panel">
-        <h2 style={{marginTop:0}}>Pantry</h2>
-        <div className="row">
-          <label>Pantry (comma-separated)</label>
-          <input value={pantryInput} onChange={e=>setPantryInput(e.target.value)} placeholder="egg, spinach, feta" />
+        <div style={{display: 'flex', gap: '12px', alignItems: 'start', flexWrap: 'wrap', marginBottom: '16px'}}>
+          <div style={{flex: '1', minWidth: '200px'}}>
+            <label style={{display: 'block', marginBottom: '4px', fontSize: '14px'}}>Pantry ingredients</label>
+            <MultiselectDropdown
+              values={pantrySelected}
+              onChange={setPantrySelected}
+              options={ingredients}
+              placeholder="Select ingredients..."
+              maxHeight="300px"
+              maxItems={5}
+              itemName="ingredients"
+            />
+          </div>
+          <div style={{flex: '1', minWidth: '200px'}}>
+            <label style={{display: 'block', marginBottom: '4px', fontSize: '14px'}}>Preferred cuisines</label>
+            <MultiselectDropdown
+              values={cuisinesSelected}
+              onChange={setCuisinesSelected}
+              options={cuisineOptions}
+              placeholder="Select cuisines..."
+              maxHeight="200px"
+              maxItems={10}
+              itemName="cuisines"
+            />
+          </div>
         </div>
-        <div className="row">
-          <label>Preferred cuisines</label>
-          <input value={cuisinesInput} onChange={e=>setCuisinesInput(e.target.value)} placeholder="Italian, Mediterranean" />
-        </div>
-        <div className="row">
-          <label>Diet tags</label>
-          <input value={dietInput} onChange={e=>setDietInput(e.target.value)} placeholder="vegetarian, vegan, gluten_free" />
-        </div>
-        <div style={{display: 'flex', gap: '12px', alignItems: 'end', flexWrap: 'wrap'}}>
-          <div style={{flex: '1', minWidth: '120px'}}>
+        <div style={{display: 'flex', gap: '12px', alignItems: 'flex-start', flexWrap: 'wrap'}}>
+          <div className="diet-tags-mobile" style={{flex: '1', minWidth: '200px'}}>
+            <label style={{display: 'block', marginBottom: '4px', fontSize: '14px'}}>Diet tags</label>
+            <MultiselectDropdown
+              values={dietSelected}
+              onChange={setDietSelected}
+              options={dietOptions}
+              placeholder="Select diet preferences..."
+              maxHeight="200px"
+              maxItems={8}
+              itemName="diet preferences"
+            />
+          </div>
+          <div className="mobile-full-width" style={{flex: '0 0 120px'}}>
             <label style={{display: 'block', marginBottom: '4px', fontSize: '14px'}}>Max time (mins)</label>
             <input value={maxTime} onChange={e=>setMaxTime(e.target.value === '' ? '' : Number(e.target.value))} type="number" min={0} placeholder="Any" style={{width: '100%'}} />
           </div>
-          <div style={{flex: '1', minWidth: '120px'}}>
+          <div className="mobile-full-width" style={{flex: '0 0 120px'}}>
             <label style={{display: 'block', marginBottom: '4px', fontSize: '14px'}}>Max recipes</label>
             <input value={topKInput} onChange={e=>{
               const val = e.target.value;
@@ -283,9 +466,11 @@ export default function App() {
               }
             }} type="number" min={1} max={20} placeholder="All" style={{width: '100%'}} />
           </div>
-          <button onClick={onSearch} disabled={loading} style={{flex: '0 0 auto', alignSelf: 'end'}}>
-            {loading ? 'Searching…' : 'Suggest Recipes'}
-          </button>
+          <div className="suggest-button-wrapper" style={{flex: '0 0 auto'}}>
+            <button className="suggest-button" onClick={onSearch} disabled={loading || pantrySelected.length === 0}>
+              {loading ? 'Searching…' : 'Suggest Recipes'}
+            </button>
+          </div>
         </div>
         {error && <div className="error">{error}</div>}
       </section>
@@ -293,7 +478,7 @@ export default function App() {
 
       {/* Results */}
       <section>
-        {(!results || results.length === 0) && !loading && <p className="muted">No results yet — try Explore or a broader pantry.</p>}
+        {(!results || results.length === 0) && !loading && <p className="muted">No results yet — try exploring with a broader pantry.</p>}
         <div className="grid">
           {results?.map(r => (
             <article key={r.id} className="card">

@@ -1,4 +1,4 @@
-# FridgeWiz AWS Icon Service
+# CukupChi AWS Icon Service
 
 This directory contains the AWS infrastructure and code for the FridgeWiz icon service, which provides dynamic, database-driven icons for categories and areas.
 

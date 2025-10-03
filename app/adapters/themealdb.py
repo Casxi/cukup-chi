@@ -277,3 +277,53 @@ def map_detail(detail: Dict[str, Any]) -> Dict[str, Any]:
         "thumb": detail.get("strMealThumb"),
         "source": detail.get("strSource") or detail.get("strYoutube"),
     }
+
+async def get_all_ingredients(cache_client) -> List[str]:
+    """
+    Get all unique ingredients from TheMealDB by sampling recipes
+    """
+    ck = "tmdb:all_ingredients"
+    cached = await get_json(cache_client, ck)
+    if cached is not None:
+        return cached
+    
+    # Get a large sample of recipes to extract ingredients from
+    all_ingredients = set()
+    
+    # Sample from different categories to get diverse ingredients
+    categories = ["Beef", "Chicken", "Seafood", "Vegetarian", "Dessert", "Pasta", "Pork"]
+    
+    for category in categories:
+        try:
+            meals = await filter_by_category(category, cache_client)
+            # Sample up to 50 recipes per category
+            for meal in meals[:50]:
+                meal_id = meal.get("idMeal")
+                if meal_id:
+                    detail = await get_detail(meal_id, cache_client)
+                    ingredients = extract_ingredients(detail)
+                    for ing in ingredients:
+                        if ing and ing.strip():
+                            all_ingredients.add(ing.strip())
+        except Exception as e:
+            print(f"Error sampling ingredients from category {category}: {e}")
+            continue
+    
+    # Also get some random recipes for more variety
+    try:
+        random_ids = await random_selection(cache_client, n=100)
+        for meal_id in random_ids:
+            detail = await get_detail(meal_id, cache_client)
+            ingredients = extract_ingredients(detail)
+            for ing in ingredients:
+                if ing and ing.strip():
+                    all_ingredients.add(ing.strip())
+    except Exception as e:
+        print(f"Error sampling random ingredients: {e}")
+    
+    # Convert to sorted list
+    ingredients_list = sorted(list(all_ingredients))
+    
+    # Cache for 24 hours
+    await set_json(cache_client, ck, ingredients_list, ex=24*3600)
+    return ingredients_list
